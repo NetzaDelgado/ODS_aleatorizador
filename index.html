@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aleatorizador de ODS</title>
+    <!-- Importar Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Estilos base y animaciones personalizadas */
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+        
+        .ods-card {
+            transition: all 0.2s ease-in-out;
+        }
+        
+        .ods-card.animating {
+            transform: scale(0.95);
+            opacity: 0.8;
+        }
+
+        .btn-animating {
+            background-color: #94a3b8 !important; /* slate-400 */
+            cursor: not-allowed;
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 font-sans">
+
+    <!-- Encabezado -->
+    <div class="text-center mb-12">
+        <h1 class="text-4xl md:text-5xl font-extrabold text-slate-800 mb-4 tracking-tight">
+            Aleatorizador de ODS
+        </h1>
+        <p class="text-slate-500 text-lg">
+            Presiona la <kbd class="bg-slate-200 px-2 py-1 rounded-md text-slate-700 font-mono text-sm mx-1">Barra Espaciadora</kbd> o usa el botón para combinar.
+        </p>
+    </div>
+
+    <!-- Contenedor de los ODS -->
+    <div class="flex flex-col md:flex-row items-center justify-center gap-8 w-full max-w-4xl mb-16">
+        
+        <!-- ODS Fijo a la Izquierda (Vivienda / ODS 11) -->
+        <div class="w-full md:w-1/2 flex flex-col items-center">
+            <span class="text-sm font-semibold text-slate-400 mb-3 uppercase tracking-widest">Base Fija</span>
+            
+            <div id="fixedCard" class="ods-card relative w-full max-w-sm aspect-square rounded-2xl shadow-xl flex flex-col justify-between p-6">
+                <div id="fixedId" class="text-white font-black text-6xl opacity-90 drop-shadow-md"></div>
+                <div id="fixedName" class="text-white font-bold text-2xl uppercase leading-tight drop-shadow-md"></div>
+            </div>
+        </div>
+
+        <!-- Separador Visual (Símbolo de Más) -->
+        <div class="text-5xl font-light text-slate-300">
+            +
+        </div>
+
+        <!-- ODS Aleatorio a la Derecha -->
+        <div class="w-full md:w-1/2 flex flex-col items-center">
+            <span class="text-sm font-semibold text-slate-400 mb-3 uppercase tracking-widest">Aleatorio</span>
+            
+            <div id="randomCard" class="ods-card relative w-full max-w-sm aspect-square rounded-2xl shadow-xl flex flex-col justify-between p-6">
+                <div id="randomId" class="text-white font-black text-6xl opacity-90 drop-shadow-md"></div>
+                <div id="randomName" class="text-white font-bold text-2xl uppercase leading-tight drop-shadow-md"></div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Controles -->
+    <button 
+        id="randomizeBtn"
+        class="px-10 py-4 rounded-full text-xl font-bold text-white shadow-lg transition-all duration-200 transform bg-blue-600 hover:bg-blue-700 hover:scale-105 hover:shadow-xl active:scale-95"
+    >
+        ¡Aleatorizar! (Espacio)
+    </button>
+
+    <script>
+        // Base de datos de los 17 Objetivos de Desarrollo Sostenible con sus colores oficiales aproximados
+        const odsData = [
+            { id: 1, name: "Fin de la pobreza", color: "#e5243b" },
+            { id: 2, name: "Hambre cero", color: "#dda63a" },
+            { id: 3, name: "Salud y bienestar", color: "#4c9f38" },
+            { id: 4, name: "Educación de calidad", color: "#c5192d" },
+            { id: 5, name: "Igualdad de género", color: "#ff3a21" },
+            { id: 6, name: "Agua limpia y saneamiento", color: "#26bde2" },
+            { id: 7, name: "Energía asequible y no contaminante", color: "#fcc30b" },
+            { id: 8, name: "Trabajo decente y crecimiento económico", color: "#a21942" },
+            { id: 9, name: "Industria, innovación e infraestructura", color: "#fd6925" },
+            { id: 10, name: "Reducción de las desigualdades", color: "#dd1367" },
+            { id: 11, name: "Ciudades y comunidades sostenibles", color: "#fd9d24" }, // FIJO (Vivienda)
+            { id: 12, name: "Producción y consumo responsables", color: "#bf8b2e" },
+            { id: 13, name: "Acción por el clima", color: "#3f7e44" },
+            { id: 14, name: "Vida submarina", color: "#0a97d9" },
+            { id: 15, name: "Vida de ecosistemas terrestres", color: "#56c02b" },
+            { id: 16, name: "Paz, justicia e instituciones sólidas", color: "#00689d" },
+            { id: 17, name: "Alianzas para lograr los objetivos", color: "#19486a" },
+        ];
+
+        // Separamos el ODS fijo (11) y la bolsa de los demás ODS (16 restantes)
+        const fixedOds = odsData.find(ods => ods.id === 11);
+        const poolOds = odsData.filter(ods => ods.id !== 11);
+
+        let isAnimating = false;
+        let currentRandomOds = poolOds[0];
+
+        // Elementos del DOM
+        const fixedCardEl = document.getElementById('fixedCard');
+        const fixedIdEl = document.getElementById('fixedId');
+        const fixedNameEl = document.getElementById('fixedName');
+        
+        const randomCardEl = document.getElementById('randomCard');
+        const randomIdEl = document.getElementById('randomId');
+        const randomNameEl = document.getElementById('randomName');
+        
+        const randomizeBtn = document.getElementById('randomizeBtn');
+
+        // Función para renderizar una tarjeta
+        function renderCard(cardEl, idEl, nameEl, ods) {
+            cardEl.style.backgroundColor = ods.color;
+            idEl.textContent = ods.id;
+            nameEl.textContent = ods.name;
+        }
+
+        // Inicializar la vista
+        function init() {
+            renderCard(fixedCardEl, fixedIdEl, fixedNameEl, fixedOds);
+            renderCard(randomCardEl, randomIdEl, randomNameEl, currentRandomOds);
+        }
+
+        // Función principal para iniciar la aleatorización
+        function handleRandomize() {
+            // Si ya está girando, ignoramos el click/tecla para evitar bugs
+            if (isAnimating) return;
+            
+            isAnimating = true;
+            randomCardEl.classList.add('animating');
+            randomizeBtn.classList.add('btn-animating');
+            randomizeBtn.textContent = 'Sorteando...';
+            randomizeBtn.disabled = true;
+
+            let counter = 0;
+            const maxTicks = 20; // Número de cambios antes de detenerse
+            const speed = 70; // Velocidad del parpadeo en ms
+
+            const interval = setInterval(() => {
+                // Seleccionamos uno al azar del pool
+                const randomIndex = Math.floor(Math.random() * poolOds.length);
+                currentRandomOds = poolOds[randomIndex];
+                renderCard(randomCardEl, randomIdEl, randomNameEl, currentRandomOds);
+                
+                counter++;
+                if (counter >= maxTicks) {
+                    clearInterval(interval);
+                    // Aseguramos un final completamente aleatorio
+                    const finalRandomIndex = Math.floor(Math.random() * poolOds.length);
+                    currentRandomOds = poolOds[finalRandomIndex];
+                    renderCard(randomCardEl, randomIdEl, randomNameEl, currentRandomOds);
+                    
+                    // Finalizar animación
+                    isAnimating = false;
+                    randomCardEl.classList.remove('animating');
+                    randomizeBtn.classList.remove('btn-animating');
+                    randomizeBtn.textContent = '¡Aleatorizar! (Espacio)';
+                    randomizeBtn.disabled = false;
+                }
+            }, speed);
+        }
+
+        // Event Listeners
+        randomizeBtn.addEventListener('click', handleRandomize);
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault(); // Evita que la página baje al presionar espacio
+                handleRandomize();
+            }
+        });
+
+        // Arrancar la aplicación
+        init();
+
+    </script>
+</body>
+</html>
